@@ -1005,3 +1005,89 @@ async def test_get_geoserver_admin_area_polygon_raises_api_error_when_not_found(
         await client.get_geoserver_admin_area_polygon("colombia_adm1", "Atlantis")
 
     assert exc_info.value.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_post_geoserver_point_data_climatology_sends_months_in_mm_format(client_module):
+    """Validates that climatology requests send months (MM) and parse results identified by month."""
+    raw_response = {
+        "total_results": 2,
+        "data": [
+            {"coordinate": [-86.25, 12.13], "date": "01", "value": 12.5},
+            {"coordinate": [-86.25, 12.13], "date": "02", "value": 30.1},
+        ],
+    }
+    client = client_module.AClimateClient()
+    client.post = AsyncMock(return_value=raw_response)
+
+    request = client_module.PointDataRequest(
+        coordinates=[[-86.25, 12.13]],
+        start_date="01",
+        end_date="02",
+        workspace="climate_historical_climatology",
+        store="climate_historical_climatology_ni_prec",
+        temporality="climatology",
+    )
+    result = await client.post_geoserver_point_data(request)
+
+    # Months are sent as they were given, not converted to dates
+    client.post.assert_awaited_once_with(
+        "/geoserver/point-data",
+        {
+            "coordinates": [[-86.25, 12.13]],
+            "start_date": "01",
+            "end_date": "02",
+            "workspace": "climate_historical_climatology",
+            "store": "climate_historical_climatology_ni_prec",
+            "temporality": "climatology",
+        },
+    )
+    assert [item.date for item in result.data] == ["01", "02"]
+
+
+def test_point_data_request_keeps_dates_for_other_temporalities(client_module):
+    """Validates that date strings and date objects are still handled as dates."""
+    from datetime import date
+
+    request = client_module.PointDataRequest(
+        coordinates=[[-74.08, 4.65]],
+        start_date="2024-01-01",
+        end_date=date(2024, 1, 31),
+        workspace="aclimate",
+        store="precipitation",
+    )
+
+    assert request.start_date == date(2024, 1, 1)
+    assert request.model_dump(mode="json")["end_date"] == "2024-01-31"
+
+
+@pytest.mark.asyncio
+async def test_post_geoserver_polygon_data_climatology_sends_months_in_mm_format(client_module):
+    """Validates that climatology polygon requests send months (MM) instead of dates."""
+    fake_http = FakeAsyncHTTPClient(
+        post_responses=[FakeResponse(200, content=b"fake-zip-binary-content")]
+    )
+    client = client_module.AClimateClient(base_url="https://example.test", access_token="test-token")
+    client._http = fake_http
+
+    request = client_module.PolygonDataRequest(
+        polygon=POLYGON_GEOJSON,
+        start_date="01",
+        end_date="03",
+        workspace="climate_historical_climatology",
+        store="climate_historical_climatology_ni_prec",
+        temporality="climatology",
+    )
+
+    result = await client.post_geoserver_polygon_data(request)
+
+    assert result == b"fake-zip-binary-content"
+    # Months are sent as they were given, not converted to dates
+    assert fake_http.post_calls[0]["json"] == {
+        "polygon": POLYGON_GEOJSON,
+        "start_date": "01",
+        "end_date": "03",
+        "workspace": "climate_historical_climatology",
+        "store": "climate_historical_climatology_ni_prec",
+        "temporality": "climatology",
+    }
