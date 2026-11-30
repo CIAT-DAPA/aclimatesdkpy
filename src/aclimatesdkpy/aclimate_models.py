@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Any, Literal, Optional
+from typing import Any, Literal, Optional, Union
 from pydantic import BaseModel, Field
 
 
@@ -319,13 +319,19 @@ class PeriodResponse(BaseModel):
 # ─── Geoserver ────────────────────────────────────────────────────────────────
 
 class PointDataRequest(BaseModel):
-    """Cuerpo del request para /geoserver/point-data."""
+    """Cuerpo del request para /geoserver/point-data.
+
+    ``start_date`` and ``end_date`` depend on the temporality: dates (YYYY-MM-DD or
+    ``datetime.date``) for "daily", "monthly" and "annual"; months in MM format
+    ("01" to "12") for "climatology". ``end_date`` defaults to ``start_date``.
+    """
     coordinates: list[list[float]]
-    start_date: date
-    end_date: date
+    # left_to_right: a value is read as a date when possible and kept as text (a month) otherwise
+    start_date: Union[date, str] = Field(union_mode="left_to_right")
+    end_date: Optional[Union[date, str]] = Field(default=None, union_mode="left_to_right")
     workspace: str
     store: str
-    temporality: Literal["daily", "monthly", "annual"] = "daily"
+    temporality: Literal["daily", "monthly", "annual", "climatology"] = "daily"
 
 
 class PointDataResult(BaseModel):
@@ -347,10 +353,15 @@ class PolygonDataRequest(BaseModel):
     ``polygon`` is a GeoJSON object in EPSG:4326 (Polygon, MultiPolygon,
     Feature or FeatureCollection) used to clip the rasters. When ``end_date``
     is omitted the API uses ``start_date`` (single date).
+
+    ``start_date`` and ``end_date`` depend on the temporality: dates (YYYY-MM-DD or
+    ``datetime.date``) for "daily", "monthly" and "annual"; months in MM format
+    ("01" to "12") for "climatology".
     """
     polygon: dict[str, Any]
-    start_date: date
-    end_date: Optional[date] = None
+    # left_to_right: a value is read as a date when possible and kept as text (a month) otherwise
+    start_date: Union[date, str] = Field(union_mode="left_to_right")
+    end_date: Optional[Union[date, str]] = Field(default=None, union_mode="left_to_right")
     workspace: str
     store: str
     temporality: Literal["daily", "monthly", "annual", "climatology"] = "daily"

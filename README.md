@@ -231,6 +231,23 @@ for item in response.data:
     print(item.date, item.coordinate, item.value)
 ```
 
+For the `"climatology"` temporality there is one raster per month and no year, so `start_date` and
+`end_date` are months in `MM` format (`"01"` to `"12"`) and each result is identified by its month:
+
+```python
+request = PointDataRequest(
+    coordinates=[[-86.25, 12.13]],
+    start_date="01",
+    end_date="12",
+    workspace="climate_historical_climatology",
+    store="climate_historical_climatology_ni_prec",
+    temporality="climatology",
+)
+response = await client.post_geoserver_point_data(request)
+for item in response.data:
+    print(item.date, item.value)   # e.g. "01" 12.5
+```
+
 ### Get rasters clipped by a polygon
 
 `post_geoserver_polygon_data` returns the bytes of a ZIP file with one GeoTIFF per date
@@ -238,8 +255,11 @@ for item in response.data:
 
 - `polygon` is a GeoJSON object in EPSG:4326: a `Polygon` or `MultiPolygon` geometry, a `Feature`
   or a `FeatureCollection`.
-- `temporality` can be `"daily"` (default), `"monthly"` or `"annual"`. `end_date` is optional and
-  defaults to `start_date`.
+- `temporality` can be `"daily"` (default), `"monthly"`, `"annual"` or `"climatology"`. `end_date`
+  is optional and defaults to `start_date`.
+- With `"climatology"`, `start_date` and `end_date` are months in `MM` format (`"01"` to `"12"`),
+  as in `post_geoserver_point_data`, and the files are named by month (`01.tif`, `02.tif`, ...).
+  Ranges that cross the year (e.g. `"11"` to `"02"`) are rejected by the API.
 - Every pixel touched by the polygon is included; pixels outside the polygon are set to nodata.
 - Dates without raster are skipped. The API answers `404` when no date has data (or the polygon is
   outside the raster) and `400` when the polygon is not valid; both raise `AClimateAPIError`.
