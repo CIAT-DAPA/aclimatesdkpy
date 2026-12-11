@@ -1091,3 +1091,97 @@ async def test_post_geoserver_polygon_data_climatology_sends_months_in_mm_format
         "store": "climate_historical_climatology_ni_prec",
         "temporality": "climatology",
     }
+
+
+@pytest.mark.asyncio
+async def test_get_geoserver_layer_styles_sends_params_and_returns_typed_styles(client_module):
+    """Validates the request sent to /geoserver/styles-layers and the parsing of styles and color maps."""
+    raw_response = {
+        "workspace": "climate_historical_monthly",
+        "store": "climate_historical_monthly_ni_prec",
+        "styles": [
+            {
+                "name": "prec_monthly",
+                "title": "Monthly precipitation",
+                "is_default": True,
+                "color_map_type": "ramp",
+                "color_map": [
+                    {"color": "#ffffcc", "quantity": 0.0, "label": "0", "opacity": 0.0},
+                    {"color": "#41b6c4", "quantity": 100.5, "label": "100", "opacity": 1.0},
+                    # Break defined with an expression: no numeric quantity
+                    {"color": "#253494", "quantity": None, "label": "max", "opacity": None},
+                ],
+            },
+            # Style without color map (e.g. a vector style)
+            {"name": "polygon", "title": None, "is_default": False, "color_map_type": None, "color_map": []},
+        ],
+    }
+    fake_http = FakeAsyncHTTPClient(get_responses=[FakeResponse(200, raw_response)])
+    client = client_module.AClimateClient(base_url="https://example.test", access_token="test-token")
+    client._http = fake_http
+
+    result = await client.get_geoserver_layer_styles(
+        "climate_historical_monthly", "climate_historical_monthly_ni_prec"
+    )
+
+    assert fake_http.get_calls[0]["url"] == "https://example.test/geoserver/styles-layers"
+    assert fake_http.get_calls[0]["params"] == {
+        "workspace": "climate_historical_monthly",
+        "store": "climate_historical_monthly_ni_prec",
+    }
+    assert fake_http.get_calls[0]["headers"] == {"Authorization": "Bearer test-token"}
+
+    assert isinstance(result, client_module.LayerStylesResponse)
+    assert result.workspace == "climate_historical_monthly"
+    assert result.store == "climate_historical_monthly_ni_prec"
+    assert len(result.styles) == 2
+
+    # Default style with its color map parsed into typed entries
+    default_style = result.styles[0]
+    assert (default_style.name, default_style.is_default, default_style.color_map_type) == (
+        "prec_monthly", True, "ramp",
+    )
+    assert len(default_style.color_map) == 3
+    assert default_style.color_map[1].color == "#41b6c4"
+    assert default_style.color_map[1].quantity == 100.5
+    assert default_style.color_map[1].label == "100"
+    assert default_style.color_map[2].quantity is None
+    assert default_style.color_map[2].opacity is None
+
+    # Style without color map
+    assert result.styles[1].title is None
+    assert result.styles[1].color_map_type is None
+    assert result.styles[1].color_map == []
+
+
+@pytest.mark.asyncio
+async def test_get_geoserver_layer_styles_accepts_layer_without_styles(client_module):
+    """Validates that a layer without styles and missing optional keys are handled."""
+    client = client_module.AClimateClient()
+    client.get = AsyncMock(return_value={"workspace": "aclimate", "store": "precipitation", "styles": []})
+
+    result = await client.get_geoserver_layer_styles(workspace="aclimate", store="precipitation")
+
+    client.get.assert_awaited_once_with("/geoserver/styles-layers", workspace="aclimate", store="precipitation")
+    assert result.styles == []
+
+    # Optional keys of a style default to "no color map"
+    style = client_module.LayerStylesResponse.model_validate(
+        {"workspace": "aclimate", "store": "precipitation", "styles": [{"name": "only_name"}]}
+    ).styles[0]
+    assert (style.is_default, style.color_map_type, style.color_map) == (False, None, [])
+
+
+@pytest.mark.asyncio
+async def test_get_geoserver_layer_styles_raises_api_error_when_layer_not_found(client_module):
+    """Validates API error handling when the workspace or the layer does not exist."""
+    fake_http = FakeAsyncHTTPClient(
+        get_responses=[FakeResponse(404, text="Layer 'missing' not found in workspace 'aclimate'")]
+    )
+    client = client_module.AClimateClient(base_url="https://example.test", access_token="token")
+    client._http = fake_http
+
+    with pytest.raises(client_module.AClimateAPIError) as exc_info:
+        await client.get_geoserver_layer_styles("aclimate", "missing")
+
+    assert exc_info.value.status_code == 404

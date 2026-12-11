@@ -379,6 +379,41 @@ class AdminAreaLayer(BaseModel):
     level: Optional[int] = None
 
 
+class ColorMapEntry(BaseModel):
+    """Break of the color map of a style.
+
+    ``quantity`` is the raster value where the color applies (None when the
+    style defines an expression instead of a number) and ``opacity`` goes from
+    0 (transparent) to 1 (opaque).
+    """
+    color: str           # hexadecimal color, e.g. "#41b6c4"
+    quantity: Optional[float] = None
+    label: Optional[str] = None
+    opacity: Optional[float] = None
+
+
+class LayerStyle(BaseModel):
+    """Style associated with a GeoServer layer.
+
+    ``name`` is the value to send as STYLES in WMS requests. ``color_map_type``
+    says how to apply the color map: "ramp" (gradient between breaks),
+    "intervals" (one flat color per range) or "values" (exact values); it is
+    None, and ``color_map`` is empty, for styles without a color map.
+    """
+    name: str
+    title: Optional[str] = None
+    is_default: bool = False
+    color_map_type: Optional[str] = None
+    color_map: list[ColorMapEntry] = Field(default_factory=list)
+
+
+class LayerStylesResponse(BaseModel):
+    """Response of /geoserver/styles-layers: the styles of a layer, the default one first."""
+    workspace: str
+    store: str
+    styles: list[LayerStyle] = Field(default_factory=list)
+
+
 class ClipGeoserverSource(BaseModel):
     """Fuente vectorial GeoServer para recorte (clip) de rasters."""
     workspace: str
