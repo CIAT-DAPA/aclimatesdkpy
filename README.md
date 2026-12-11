@@ -144,6 +144,7 @@ Endpoints are included:
 | `post_geoserver_polygon_data` | `/geoserver/polygon-data` |
 | `get_geoserver_admin_layers` | `/geoserver/admin-areas/layers` |
 | `get_geoserver_admin_area_polygon` | `/geoserver/admin-areas/polygon` |
+| `get_geoserver_layer_styles` | `/geoserver/styles-layers` |
 | `get_available_periods` | `/periods/available` |
 
 ---
@@ -248,6 +249,10 @@ for item in response.data:
     print(item.date, item.value)   # e.g. "01" 12.5
 ```
 
+If GeoServer has no raster for the workspace, store and range requested, the API answers `404` and
+the method raises `AClimateAPIError`. An empty `response.data` means the rasters exist but the
+coordinates are outside them or over pixels without data.
+
 ### Get rasters clipped by a polygon
 
 `post_geoserver_polygon_data` returns the bytes of a ZIP file with one GeoTIFF per date
@@ -345,6 +350,32 @@ request = PolygonDataRequest(
 )
 zip_bytes = await client.post_geoserver_polygon_data(request)
 ```
+
+### Get the styles of a layer
+
+`get_geoserver_layer_styles` returns the styles that a GeoServer layer has, with the color map
+needed to draw a legend. It takes the same `workspace` and `store` as the raster methods.
+
+```python
+result = await client.get_geoserver_layer_styles(
+    workspace="climate_historical_monthly",
+    store="climate_historical_monthly_ni_prec",
+)
+
+for style in result.styles:
+    print(style.name, style.title, style.is_default, style.color_map_type)
+    for entry in style.color_map:
+        print(entry.color, entry.quantity, entry.label, entry.opacity)   # e.g. "#41b6c4" 100.0 "100" 1.0
+```
+
+- The default style of the layer is always the first one (`is_default=True`).
+- `name` is the value to send as `STYLES` in WMS requests to draw the layer with that style.
+- `color_map_type` says how to apply the breaks: `"ramp"` (gradient between breaks), `"intervals"`
+  (one flat color per range) or `"values"` (exact values).
+- Styles without a color map (e.g. the styles of vector layers) have an empty `color_map` and
+  `color_map_type=None`. A break whose value is an expression instead of a number has
+  `quantity=None`.
+- The API answers `404` when the workspace or the layer does not exist (`AClimateAPIError`).
 
 ### Export full rasters
 
