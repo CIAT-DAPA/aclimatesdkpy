@@ -27,6 +27,7 @@ from aclimatesdkpy.aclimate_models import (
     IndicatorCategory,
     IndicatorFeature,
     IndicatorWithFeatures,
+    LayerStylesResponse,
     Location,
     LocationWithData,
     MinMaxDateRecord,
@@ -371,6 +372,27 @@ class AClimateClient:
                 when the layer does not exist or no polygon matches).
         """
         return await self.get("/geoserver/admin-areas/polygon", layer=layer, description=description)
+
+    async def get_geoserver_layer_styles(self, workspace: str, store: str) -> LayerStylesResponse:
+        """Get the styles that a GeoServer layer has, with their color maps.
+
+        Makes a GET to /geoserver/styles-layers. It uses the same workspace and
+        store as ``post_geoserver_point_data`` and ``post_geoserver_polygon_data``.
+
+        Args:
+            workspace: GeoServer workspace (e.g. ``"climate_historical_monthly"``).
+            store: GeoServer store/mosaic (e.g. ``"climate_historical_monthly_ni_prec"``).
+
+        Returns:
+            ``LayerStylesResponse`` with the styles of the layer, the default one first.
+
+        Raises:
+            AClimateAPIError: If the API answers with an error status (e.g. 404
+                when the workspace or the layer does not exist).
+        """
+        return LayerStylesResponse.model_validate(
+            await self.get("/geoserver/styles-layers", workspace=workspace, store=store)
+        )
 
     async def get_available_periods(self, location_id: int) -> list[PeriodResponse]:
         return TypeAdapter(list[PeriodResponse]).validate_python(await self.get("/periods/available", location_id=location_id))
